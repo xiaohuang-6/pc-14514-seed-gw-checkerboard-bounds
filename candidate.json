@@ -11,9 +11,9 @@
     "round7_accepted_matches": []
   },
   "claims": [
-    "Theorem 1: Exact necessary-and-sufficient seed-locking criterion for unsubtracted peak_conv_frac (t_peak=0, peak_conv_frac=f_B), pure-Ohmic Jensen lower bound, and exact nonlinear force-free Beltrami resistive-MHD counterexample.",
-    "Theorem 2: Continuum Duhamel and discrete right-endpoint ZOH switch-on free-ringing GW memory plateau scaling as f_B^2 K_0^2, closed-form Beltrami/two-mode-acoustic ratio c_B = (4/11)*(k_c/k_0)^2/(1+eta^2 k_0^2), and 1-Lipschitz Hilbert-space bounds on eps_eff.",
-    "Theorem 3: Exact nonlinear 3D MUSCL-minmod/Rusanov + explicit Laplacian SSP-RK2 checkerboard eigenmode (including finite-amplitude Stage-2 amplification), certified rational bounds for old vs repaired timesteps (N=128 g_old in (1.374233, 1.374234), g_new = 109/200 = 0.545, inviscid g_old = 221/200), sharp cfl <= 1 L2 stability for the Powell-symmetrized 8-wave operator at v=0 (arbitrary B and unequal nu, eta), and for the unmodified conservative flux both exact L2 stability on the invariant discrete-divergence-free subspace V_theta = {s.dB=0, dpsi=0} and full 8D spectral-radius stability rho <= 1 (with explicit non-normal witnesses ||G_RK2^cons||_2 > 1 outside V_theta)."
+    "Theorem 1: Exact necessary-and-sufficient criteria for unsubtracted peak_conv_frac = f_B (weak <= for attainment at t=0; strict < for unique maximizer t_peak=0), pure-Ohmic Jensen lower bound on sampled net magnetic energy, and zero-velocity force-free Beltrami resistive-MHD control normalized by external K_0.",
+    "Theorem 2: Continuum Duhamel (both rotating channels Z_k^+/- and physical complex-mode energy E_k = |hdot_k|^2 + k^2|h_k|^2; requiring gamma > 0 and Pi_0 != 0 for the positive energy limit, with static gamma=0 energy and time-averaged power stated separately) and discrete right-endpoint ZOH switch-on free-ringing GW memory formulas, decoupled ratio of the zero-velocity Beltrami control and two-mode linear acoustic wave c_B = (4/11)*(k_c/k_0)^2/(1+eta^2 k_0^2), and 1-Lipschitz Hilbert-space bounds on the fixed-time proxy eps_eff.",
+    "Theorem 3: Exact nonlinear 3D MUSCL-minmod/Rusanov + explicit Laplacian SSP-RK2 checkerboard eigenmode (including finite-amplitude Stage-2 amplification), certified rational bounds for old vs repaired timesteps (N=128 g_old in (1.374233, 1.374234), g_new = 109/200 = 0.545, inviscid g_old = 221/200), sharp cfl <= 1 L2 stability for the Powell-symmetrized 8-wave operator at v=0 (arbitrary B and unequal nu, eta, handling mu=0 directly and using the bound 2*cfl*u_d*(cfl-1) <= 0), and for the unmodified conservative flux both exact L2 stability on the invariant discrete-divergence-free subspace V_theta = {s.dB=0, dpsi=0} and full 8D spectral-radius stability rho <= 1 (with explicit non-normal witnesses ||G_RK2^cons||_2 > 1 outside V_theta)."
   ],
   "verified_metrics": {
     "cases_128": 24,
@@ -46,8 +46,10 @@
   "limitations": [
     "17/24 cases hit the v_max=0.65 initialization velocity cap (K0_actual < K0_target).",
     "Independent per-case RNG draws cause mild K0_actual variation across f_B within parameter groups.",
-    "128^3 runs are not grid-converged ([2.82, 3.96]x jump in peak_vort_frac from 16^3 at f_B=0.1) and have low effective R_m with zero dynamo amplification.",
-    "Solver uses a mild-velocity approximation (S = (4/3)*rho*v without Lorentz gamma^2), flux cap |v|<=0.9, unexpanded flat space, instantaneous GW power, right-endpoint ZOH at dt_gw=0.2, and omits the mixed compressional-vortical cross term.",
+    "128^3 runs are not grid-converged ([2.82, 3.96]x jump in peak_vort_frac from 16^3 at f_B=0.1) and have low effective R_m with zero net magnetic amplification across the 21 sampled frames; no magnetic work/loss budget is stored.",
+    "GW scaling/plateau results are evidence consistent with seed-stress free ringing; separate magnetic-only and vortical-only GW histories and their interference term from the same seeded runs at common times are not stored in results_128.json.",
+    "The zero-velocity Beltrami example is a control normalized by an external K_0, and its acoustic pairing is a ratio of decoupled calculations.",
+    "Solver uses a mild-velocity approximation (S = (4/3)*rho*v without Lorentz gamma^2), flux cap |v|<=0.9, unexpanded flat space, right-endpoint ZOH at dt_gw=0.2, fixed-time (T=4.0, instantaneous) model proxy eps_eff, and omits both the mixed compressional-vortical stress w*(v_ci*v_vj + v_vi*v_cj) (plus GW interference) and the density-weighted kinetic-energy cross term <w*v_c.v_v>.",
     "Theorem 3(3) separates the Powell-symmetrized 8-wave operator from the unmodified conservative flux (L^2-stable on V_theta and spectrally stable on C^8 for cfl<=1, but non-normal with ||G_RK2^cons||_2 > 1 outside V_theta); both assume frozen coefficients at v=0, not nonlinear shocked flows or nonzero background velocity.",
     "Continuum high-R_m MHD turbulence conversion fraction and calibrated cosmological GW efficiency remain open."
   ],

@@ -125,13 +125,20 @@ def verify_theorem1():
             en = 0.5 * (bx * bx + by * by + bz * bz)
             require(abs(en - fB * K0 * math.exp(-2.0 * eta * k0 * k0 * t)) < 1e-15, "B energy mismatch")
 
-    # Verify exact rational seed-locking implication on synthetic finite grid.
+    # Verify exact rational seed-locking weak iff (with a tie at t_1) and strict unique-maximizer criteria.
     fB_q = Q(1, 10)
     M_q = [fB_q, Q(83, 1000), Q(60, 1000), Q(25, 1000)]
-    V_q = [Q(0), Q(5, 1000), Q(4, 1000), Q(2, 1000)]
-    C_q = [v + m for v, m in zip(V_q, M_q)]
-    require(max(C_q) == fB_q and C_q.index(max(C_q)) == 0, "seed-locking check failed")
-    require(all(v <= fB_q - m for v, m in zip(V_q[1:], M_q[1:])), "iff condition failed")
+    V_strict = [Q(0), Q(5, 1000), Q(4, 1000), Q(2, 1000)]
+    C_strict = [v + m for v, m in zip(V_strict, M_q)]
+    require(max(C_strict) == fB_q and [i for i, c in enumerate(C_strict) if c == fB_q] == [0],
+            "strict unique-maximizer check failed")
+    require(all(v < fB_q - m for v, m in zip(V_strict[1:], M_q[1:])), "strict iff condition failed")
+    V_tie = [Q(0), Q(17, 1000), Q(4, 1000), Q(2, 1000)]
+    C_tie = [v + m for v, m in zip(V_tie, M_q)]
+    require(max(C_tie) == fB_q and [i for i, c in enumerate(C_tie) if c == fB_q] == [0, 1],
+            "weak iff tie check failed")
+    require(all(v <= fB_q - m for v, m in zip(V_tie[1:], M_q[1:])), "weak iff condition failed")
+    require(not all(v < fB_q - m for v, m in zip(V_tie[1:], M_q[1:])), "tie must fail strict inequality")
 
     # Verify pure-Ohmic Jensen lower bound on multi-mode discrete spectrum.
     weights = [Q(1, 5), Q(1, 2), Q(3, 10)]
@@ -151,36 +158,94 @@ def verify_theorem1():
 def verify_theorem2():
     """Verify Duhamel, discrete ZOH summation-by-parts, geometric closed form,
     exact Beltrami + two-mode acoustic ratio, and eps_eff 1-Lipschitz bound."""
-    # 1. Exact continuous exponential Duhamel identity for h'' + k^2 h = Pi0 * exp(-gamma*t)
+    # 1. Exact continuous exponential Duhamel identity for both rotating channels Z^+/- = hd +/- i*k*h
+    #    and physical complex-mode energy E_k = |hd|^2 + k^2 |h|^2 = (|Z^+|^2 + |Z^-|^2)/2.
     k = 3.7
     gamma = 0.65
     pi0 = complex(0.4, -0.3)
     for t in (0.2, 1.3, 4.0, 12.0):
-        z_exact = (1j * pi0 / (k - 1j * gamma)) * (math.exp(-gamma * t) - cmath.exp(1j * k * t))
-        # Numerical Simpson check of exp(i*k*t) * integral_0^t exp(-(gamma+i*k)*s) ds * pi0
+        zp_exact = (1j * pi0 / (k - 1j * gamma)) * (math.exp(-gamma * t) - cmath.exp(1j * k * t))
+        zm_exact = (-1j * pi0 / (k + 1j * gamma)) * (math.exp(-gamma * t) - cmath.exp(-1j * k * t))
+        h_exact = (zp_exact - zm_exact) / (2j * k)
+        hd_exact = 0.5 * (zp_exact + zm_exact)
+        e_phys = abs(hd_exact) ** 2 + (k * abs(h_exact)) ** 2
+        e_para = 0.5 * (abs(zp_exact) ** 2 + abs(zm_exact) ** 2)
+        require(abs(e_phys - e_para) < 1e-14, "parallelogram energy identity mismatch")
+        # Numerical Simpson check of exp(+/- i*k*t) * integral_0^t exp(-(gamma +/- i*k)*s) ds * pi0
         nseg = 2000
         ds = t / nseg
-        acc = 0j
+        acc_p = 0j
+        acc_m = 0j
         for j in range(nseg + 1):
             w = 1 if j in (0, nseg) else (4 if j % 2 == 1 else 2)
             s = j * ds
-            acc += w * cmath.exp(-(gamma + 1j * k) * s)
-        z_quad = cmath.exp(1j * k * t) * (acc * ds / 3.0) * pi0
-        require(abs(z_exact - z_quad) < 1e-9, "Duhamel identity mismatch")
-        # Finite-time two-sided bound
+            acc_p += w * cmath.exp(-(gamma + 1j * k) * s)
+            acc_m += w * cmath.exp(-(gamma - 1j * k) * s)
+        zp_quad = cmath.exp(1j * k * t) * (acc_p * ds / 3.0) * pi0
+        zm_quad = cmath.exp(-1j * k * t) * (acc_m * ds / 3.0) * pi0
+        require(abs(zp_exact - zp_quad) < 1e-9, "Duhamel Z+ identity mismatch")
+        require(abs(zm_exact - zm_quad) < 1e-9, "Duhamel Z- identity mismatch")
+        # Finite-time two-sided bound on sqrt(E_k)
         amp_scale = abs(pi0) / math.sqrt(k * k + gamma * gamma)
         lo = (1.0 - math.exp(-gamma * t)) * amp_scale
         hi = (1.0 + math.exp(-gamma * t)) * amp_scale
-        require(lo - 1e-14 <= abs(z_exact) <= hi + 1e-14, "exponential bound failed")
-        # Check integration-by-parts identity
-        ibp = (1j / k) * (
+        require(lo - 1e-14 <= math.sqrt(e_phys) <= hi + 1e-14, "exponential bound failed")
+        # Check integration-by-parts identity for both signs
+        ibp_p = (1j / k) * (
             pi0 * math.exp(-gamma * t)
             - cmath.exp(1j * k * t) * pi0
-            + gamma * cmath.exp(1j * k * t) * (acc * ds / 3.0) * pi0
+            + gamma * cmath.exp(1j * k * t) * (acc_p * ds / 3.0) * pi0
         )
-        require(abs(z_exact - ibp) < 1e-9, "IBP identity mismatch")
+        ibp_m = (-1j / k) * (
+            pi0 * math.exp(-gamma * t)
+            - cmath.exp(-1j * k * t) * pi0
+            + gamma * cmath.exp(-1j * k * t) * (acc_m * ds / 3.0) * pi0
+        )
+        require(abs(zp_exact - ibp_p) < 1e-9 and abs(zm_exact - ibp_m) < 1e-9, "IBP identity mismatch")
+    # Decaying-source (gamma > 0, pi0 != 0) positive energy limit and time-averaged kinetic power
+    lim_e = (abs(pi0) ** 2) / (k * k + gamma * gamma)
+    require(lim_e > 0.0, "expected positive decaying-source limit")
+    n_avg = 4000
+    dt_p = (2.0 * math.pi / k) / n_avg
+    p_late = sum(
+        abs((pi0 / (k * k + gamma * gamma)) * (gamma * math.cos(k * (j * dt_p)) + k * math.sin(k * (j * dt_p)))) ** 2
+        for j in range(n_avg)
+    ) / n_avg
+    require(abs(p_late - 0.5 * lim_e) < 1e-12, "decaying-source average power mismatch")
+    # Static-source (gamma = 0, pi0 != 0) oscillating energy and time-averaged power checked separately
+    p_stat_sum = 0.0
+    e_stat_sum = 0.0
+    for j in range(n_avg):
+        t_s = j * dt_p
+        h_s = (pi0 / (k * k)) * (1.0 - math.cos(k * t_s))
+        hd_s = (pi0 / k) * math.sin(k * t_s)
+        e_s = abs(hd_s) ** 2 + (k * abs(h_s)) ** 2
+        e_stat_form = (4.0 * abs(pi0) ** 2 / (k * k)) * math.sin(0.5 * k * t_s) ** 2
+        p_stat_form = (abs(pi0) ** 2 / (k * k)) * math.sin(k * t_s) ** 2
+        require(abs(e_s - e_stat_form) < 1e-13, "static-source energy mismatch")
+        require(abs(abs(hd_s) ** 2 - p_stat_form) < 1e-13, "static-source power mismatch")
+        e_stat_sum += e_s
+        p_stat_sum += abs(hd_s) ** 2
+    require(abs(e_stat_sum / n_avg - 2.0 * abs(pi0) ** 2 / (k * k)) < 1e-12, "static mean energy mismatch")
+    require(abs(p_stat_sum / n_avg - 0.5 * abs(pi0) ** 2 / (k * k)) < 1e-12, "static mean power mismatch")
+    require(abs(p_stat_sum / n_avg - 0.25 * (e_stat_sum / n_avg)) < 1e-12, "static P_avg != E_avg/4")
+    # Multi-rate complex mode demonstrating |Z^+|^2 != |Z^-|^2 while E_k = (|Z^+|^2 + |Z^-|^2)/2 holds
+    p1, g1 = complex(0.4, 0.2), 0.5
+    p2, g2 = complex(-0.1, 0.6), 1.7
+    t_mr = 50.0
+    zp_mr = sum((1j * pa / (k - 1j * ga)) * (math.exp(-ga * t_mr) - cmath.exp(1j * k * t_mr)) for pa, ga in ((p1, g1), (p2, g2)))
+    zm_mr = sum((-1j * pa / (k + 1j * ga)) * (math.exp(-ga * t_mr) - cmath.exp(-1j * k * t_mr)) for pa, ga in ((p1, g1), (p2, g2)))
+    h_mr = (zp_mr - zm_mr) / (2j * k)
+    hd_mr = 0.5 * (zp_mr + zm_mr)
+    ap_mr = sum(pa / (k - 1j * ga) for pa, ga in ((p1, g1), (p2, g2)))
+    am_mr = sum(pa / (k + 1j * ga) for pa, ga in ((p1, g1), (p2, g2)))
+    require(abs(abs(ap_mr) ** 2 - abs(am_mr) ** 2) > 1e-3, "expected asymmetric |A+|^2 != |A-|^2")
+    require(abs(abs(hd_mr) ** 2 + (k * abs(h_mr)) ** 2 - 0.5 * (abs(zp_mr) ** 2 + abs(zm_mr) ** 2)) < 1e-14,
+            "multi-rate complex energy identity failed")
+    require(abs(zp_mr + 1j * cmath.exp(1j * k * t_mr) * ap_mr) < 1e-9, "multi-rate Z+ limit mismatch")
+    require(abs(zm_mr - 1j * cmath.exp(-1j * k * t_mr) * am_mr) < 1e-9, "multi-rate Z- limit mismatch")
 
-    # 2. Exact discrete right-endpoint ZOH propagator (matching advance_gw_channel verbatim)
+    # 2. Exact discrete right-endpoint ZOH propagator (matching advance_gw_channel verbatim) for both Z^+ and Z^-
     def step_zoh(h, hd, pi_val, km, dt):
         cs = math.cos(km * dt)
         sn = math.sin(km * dt)
@@ -196,32 +261,45 @@ def verify_theorem2():
     h, hd = 0j, 0j
     for n, pv in enumerate(pis, start=1):
         h, hd = step_zoh(h, hd, pv, km, dt)
-        z_num = hd + 1j * km * h
-        # Summation-by-parts formula
-        sbp = pis[n - 1] - cmath.exp(1j * km * n * dt) * pis[0]
+        zp_num = hd + 1j * km * h
+        zm_num = hd - 1j * km * h
+        sbp_p = pis[n - 1] - cmath.exp(1j * km * n * dt) * pis[0]
+        sbp_m = pis[n - 1] - cmath.exp(-1j * km * n * dt) * pis[0]
         for j in range(1, n):
-            sbp -= cmath.exp(1j * km * (n - j) * dt) * (pis[j] - pis[j - 1])
-        z_sbp = (1j / km) * sbp
-        require(abs(z_num - z_sbp) < 1e-13, "discrete SBP mismatch")
+            sbp_p -= cmath.exp(1j * km * (n - j) * dt) * (pis[j] - pis[j - 1])
+            sbp_m -= cmath.exp(-1j * km * (n - j) * dt) * (pis[j] - pis[j - 1])
+        require(abs(zp_num - (1j / km) * sbp_p) < 1e-13, "discrete SBP Z+ mismatch")
+        require(abs(zm_num - (-1j / km) * sbp_m) < 1e-13, "discrete SBP Z- mismatch")
+        require(abs(abs(hd) ** 2 + (km * abs(h)) ** 2 - 0.5 * (abs(zp_num) ** 2 + abs(zm_num) ** 2)) < 1e-13,
+                "discrete complex-mode energy mismatch")
 
-    # 3. Geometric decay Pi_j = r^j * Pi_0 closed form
+    # 3. Geometric decay Pi_j = r^j * Pi_0 closed form (both Z^+ and Z^-)
     r = math.exp(-0.7 * dt)
     pi_seed = complex(0.5, 0.25)
     h, hd = 0j, 0j
     for n in range(1, 21):
         pv = (r ** n) * pi_seed
         h, hd = step_zoh(h, hd, pv, km, dt)
-        z_num = hd + 1j * km * h
-        e_kd = cmath.exp(1j * km * dt)
-        z_closed = (1j * pi_seed / km) * r * (1.0 - e_kd) * ((r ** n) - cmath.exp(1j * km * n * dt)) / (r - e_kd)
-        require(abs(z_num - z_closed) < 1e-13, "geometric closed form mismatch")
+        zp_num = hd + 1j * km * h
+        zm_num = hd - 1j * km * h
+        ep = cmath.exp(1j * km * dt)
+        em = cmath.exp(-1j * km * dt)
+        zp_closed = (1j * pi_seed / km) * r * (1.0 - ep) * ((r ** n) - cmath.exp(1j * km * n * dt)) / (r - ep)
+        zm_closed = (-1j * pi_seed / km) * r * (1.0 - em) * ((r ** n) - cmath.exp(-1j * km * n * dt)) / (r - em)
+        require(abs(zp_num - zp_closed) < 1e-13 and abs(zm_num - zm_closed) < 1e-13, "geometric closed form mismatch")
     floor_lim = (abs(r * pi_seed) / km) * (2.0 * abs(math.sin(0.5 * km * dt))) / math.sqrt(
         (1.0 - r) ** 2 + 4.0 * r * math.sin(0.5 * km * dt) ** 2
     )
-    # Check convergence to floor_lim for large n
     e_kd = cmath.exp(1j * km * dt)
     z_far = (1j * pi_seed / km) * r * (1.0 - e_kd) * ((r ** 200) - cmath.exp(1j * km * 200 * dt)) / (r - e_kd)
     require(abs(abs(z_far) - floor_lim) < 1e-10, "geometric floor limit mismatch")
+    # Static discrete case r = 1
+    h_st, hd_st = 0j, 0j
+    for n in range(1, 6):
+        h_st, hd_st = step_zoh(h_st, hd_st, pi_seed, km, dt)
+        e_st_num = abs(hd_st) ** 2 + (km * abs(h_st)) ** 2
+        e_st_ref = (4.0 * abs(pi_seed) ** 2 / (km * km)) * math.sin(0.5 * km * n * dt) ** 2
+        require(abs(e_st_num - e_st_ref) < 1e-13, "discrete static r=1 mismatch")
 
     # 4. Exact Beltrami nonlinear resistive-MHD GW energy + paired two-mode acoustic ratio
     k0 = 2
@@ -240,7 +318,14 @@ def verify_theorem2():
         e_mode = 2.0 * fB * fB * K0 * K0 * (abs(z_amp) ** 2)
         require(abs(e_closed - e_mode) < 1e-18, "Beltrami GW energy mismatch")
 
-    # Two-mode orthogonal linear acoustic wave exact ratio
+    # Cross-check eta=0 Beltrami against Roper Pol et al. (arXiv:1807.05479v8, Eq. 43, G=6, c=1):
+    # hdot_+ = (3/k0)*Omega_M*cos(2k0*x)*sin(2k0*t), hdot_x = (3/k0)*Omega_M*sin(2k0*x)*sin(2k0*t),
+    # so 2*avg(hdot_+^2 + hdot_x^2) / G^2 = 2*(9/(2*k0^2))*Omega_M^2 / 36 = Omega_M^2 / (4*k0^2).
+    om_m = fB * K0
+    p_rp_eq43 = 2.0 * (0.5 * (3.0 / k0 * om_m) ** 2) / (6.0 ** 2)
+    p_b_eta0 = (om_m ** 2) / (4.0 * k0 * k0)
+    require(abs(p_rp_eq43 - p_b_eta0) < 1e-18, "eta=0 Beltrami mismatch with arXiv:1807.05479v8 Eq. 43")
+    # Two-mode orthogonal linear acoustic wave (separate, decoupled calculation) exact ratio
     kc = 3
     ka = math.sqrt(2.0) * kc
     wc = kc / math.sqrt(3.0)
@@ -633,6 +718,22 @@ def verify_theorem3():
         for th in (0.0, 0.4, 1.57, 2.5, math.pi):
             u = 1.0 - math.cos(th)
             sn = math.sin(th)
+            # Verify repaired scalar estimate 2*cfl*u_d*(cfl - 1) <= 0 on added term
+            for cfl_s in (0.0, 0.35, 0.5, 0.9, 1.0):
+                for sig_s in (-1.0, -0.4, 0.0, 0.6, 1.0):
+                    mod2 = abs(1.0 - cfl_s * u - 1j * cfl_s * sig_s * sn) ** 2
+                    added = mod2 - 1.0
+                    bound_added = 2.0 * cfl_s * u * (cfl_s - 1.0)
+                    require(added <= bound_added + 1e-14 and bound_added <= 1e-14,
+                            "Theorem 3(3a) scalar bound violated")
+            # Zero-diffusivity (mu = 0) branch handled directly without dividing by mu
+            dt_inv = cfl_u / (3.0 * ch / dx)
+            M_inv = [
+                [(1.0 - 3.0 * dt_inv * u * ch / dx if i == j else 0.0) - 1j * (3.0 * dt_inv / dx) * sn * A_p[i][j]
+                 for j in range(8)]
+                for i in range(8)
+            ]
+            require(_certify_norm_le(M_inv, 1.0, tol=1e-12), "||M_d^Powell(mu=0)||_2 > 1 at cfl=1")
             M_full = [
                 [
                     (1.0 if i == j else 0.0)
@@ -703,6 +804,10 @@ def verify_theorem3():
                    for q in range(6)] for p in range(6)]
             require(_certify_norm_le(G6, 1.0, tol=1e-12), "||G_cons|_V||_2 > 1")
             su = sum(1.0 - math.cos(t) for t in th)
+            uvs = [1.0 - math.cos(t) for t in th]
+            cross_u = 2.0 * (uvs[0] * uvs[1] + uvs[0] * uvs[2] + uvs[1] * uvs[2])
+            require(cross_u <= (2.0 / 3.0) * su * su + 1e-14 and (2.0 / 3.0) * su * su <= 4.0 * su + 1e-14,
+                    "Theorem 3(3c) scalar inequality violated")
             rB = dt_u * su * (ch / dx + 2.0 * eta_u / (dx * dx))
             rP = dt_u * su * (ch / dx)
             q_val = (dt_u / dx) * ch * snm
@@ -852,7 +957,8 @@ def verify_results_128():
         e_ratios.append(e1 / e01)
         over_base_1.append(0.1 / g[0.0]["peak_vort_frac"])
 
-        # Hilbert-space triangle-inequality check for detonation_a0.5_vw0.9_fB0.01
+        # Heuristic cross-run consistency check for detonation_a0.5_vw0.9_fB0.01
+        # (uses t=0.2 g_seed and the separate fB=0 run as proxies; NOT a same-run source decomposition)
         if key == ("detonation", 0.5, 0.9):
             c01 = g[0.01]
             g_obs = c01["final_gw_mhd"] / (c01["B0_energy"] ** 2)
